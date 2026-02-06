@@ -373,33 +373,31 @@
         const genres = ['Shooter', 'RPG', 'Strategy', 'Racing', 'Horror', 'Party', 'Indie', 'Survival'];
         
         // Initialisierung
-        async function init() {
-            try {
-                // Lade aktuelles Genre
-                const genreData = await window.storage.get('current_genre');
-                const currentGenre = genreData ? JSON.parse(genreData.value) : { genre: genres[0], week: 1 };
-                document.getElementById('currentGenre').textContent = `Diese Woche: ${currentGenre.genre}`;
-                document.getElementById('genreSelect').value = currentGenre.genre;
-                
-                // Lade Spiele
-                loadGames();
-            } catch (error) {
-                // Erste Nutzung - initialisiere mit erstem Genre
-                await window.storage.set('current_genre', JSON.stringify({ genre: genres[0], week: 1 }));
-                document.getElementById('currentGenre').textContent = `Diese Woche: ${genres[0]}`;
-                document.getElementById('genreSelect').value = genres[0];
+        function init() {
+            // Lade aktuelles Genre
+            const genreData = localStorage.getItem('current_genre');
+            const currentGenre = genreData ? JSON.parse(genreData) : { genre: genres[0], week: 1 };
+            
+            if (!genreData) {
+                localStorage.setItem('current_genre', JSON.stringify(currentGenre));
             }
+            
+            document.getElementById('currentGenre').textContent = `Diese Woche: ${currentGenre.genre}`;
+            document.getElementById('genreSelect').value = currentGenre.genre;
+            
+            // Lade Spiele
+            loadGames();
         }
         
         // Spiel hinzufügen
-        async function addGame() {
+        function addGame() {
             const input = document.getElementById('gameName');
             const gameName = input.value.trim();
             
             if (!gameName) return;
             
-            const genreData = await window.storage.get('current_genre');
-            const currentGenre = JSON.parse(genreData.value);
+            const genreData = localStorage.getItem('current_genre');
+            const currentGenre = JSON.parse(genreData);
             
             const game = {
                 id: Date.now().toString(),
@@ -410,71 +408,67 @@
                 timestamp: new Date().toISOString()
             };
             
-            await window.storage.set(`game_${game.id}`, JSON.stringify(game));
+            localStorage.setItem(`game_${game.id}`, JSON.stringify(game));
             
             input.value = '';
             loadGames();
         }
         
         // Spiele laden
-        async function loadGames() {
-            try {
-                const keys = await window.storage.list('game_');
-                
-                if (!keys || keys.keys.length === 0) {
-                    document.getElementById('gameList').innerHTML = '<div class="empty-state">Noch keine Spiele vorgeschlagen. Sei der Erste! 🎮</div>';
-                    return;
-                }
-                
-                const games = [];
-                for (const key of keys.keys) {
+        function loadGames() {
+            const games = [];
+            
+            // Durchsuche localStorage nach game_ Keys
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith('game_')) {
                     try {
-                        const result = await window.storage.get(key);
-                        if (result) {
-                            games.push(JSON.parse(result.value));
-                        }
+                        const game = JSON.parse(localStorage.getItem(key));
+                        games.push(game);
                     } catch (e) {
                         console.error('Error loading game:', e);
                     }
                 }
-                
-                // Sortiere nach Votes
-                games.sort((a, b) => b.votes - a.votes);
-                
-                const maxVotes = games.length > 0 ? games[0].votes : 0;
-                
-                let html = '';
-                games.forEach((game, index) => {
-                    const isWinner = game.votes === maxVotes && maxVotes > 0;
-                    html += `
-                        <div class="game-item ${isWinner ? 'winner' : ''}" style="animation-delay: ${index * 0.1}s">
-                            <div class="game-info">
-                                <div class="game-name">${game.name}</div>
-                                <div class="game-meta">Genre: ${game.genre}</div>
-                            </div>
-                            <div class="vote-section">
-                                <div class="vote-count">${game.votes}</div>
-                                <button class="vote-btn" onclick="vote('${game.id}')">Vote</button>
-                                <button class="vote-btn reset-btn" onclick="deleteGame('${game.id}')">✕</button>
-                            </div>
-                        </div>
-                    `;
-                });
-                
-                document.getElementById('gameList').innerHTML = html;
-            } catch (error) {
-                console.error('Error loading games:', error);
-                document.getElementById('gameList').innerHTML = '<div class="empty-state">Noch keine Spiele vorgeschlagen. Sei der Erste! 🎮</div>';
             }
+            
+            if (games.length === 0) {
+                document.getElementById('gameList').innerHTML = '<div class="empty-state">Noch keine Spiele vorgeschlagen. Sei der Erste! 🎮</div>';
+                return;
+            }
+            
+            // Sortiere nach Votes
+            games.sort((a, b) => b.votes - a.votes);
+            
+            const maxVotes = games.length > 0 ? games[0].votes : 0;
+            
+            let html = '';
+            games.forEach((game, index) => {
+                const isWinner = game.votes === maxVotes && maxVotes > 0;
+                html += `
+                    <div class="game-item ${isWinner ? 'winner' : ''}" style="animation-delay: ${index * 0.1}s">
+                        <div class="game-info">
+                            <div class="game-name">${game.name}</div>
+                            <div class="game-meta">Genre: ${game.genre}</div>
+                        </div>
+                        <div class="vote-section">
+                            <div class="vote-count">${game.votes}</div>
+                            <button class="vote-btn" onclick="vote('${game.id}')">Vote</button>
+                            <button class="vote-btn reset-btn" onclick="deleteGame('${game.id}')">✕</button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            document.getElementById('gameList').innerHTML = html;
         }
         
         // Abstimmen
-        async function vote(gameId) {
+        function vote(gameId) {
             try {
-                const result = await window.storage.get(`game_${gameId}`);
-                const game = JSON.parse(result.value);
+                const gameData = localStorage.getItem(`game_${gameId}`);
+                const game = JSON.parse(gameData);
                 game.votes++;
-                await window.storage.set(`game_${gameId}`, JSON.stringify(game));
+                localStorage.setItem(`game_${gameId}`, JSON.stringify(game));
                 loadGames();
             } catch (error) {
                 console.error('Error voting:', error);
@@ -482,11 +476,11 @@
         }
         
         // Spiel löschen
-        async function deleteGame(gameId) {
+        function deleteGame(gameId) {
             if (!confirm('Dieses Spiel wirklich entfernen?')) return;
             
             try {
-                await window.storage.delete(`game_${gameId}`);
+                localStorage.removeItem(`game_${gameId}`);
                 loadGames();
             } catch (error) {
                 console.error('Error deleting game:', error);
@@ -494,30 +488,32 @@
         }
         
         // Genre wechseln
-        async function changeGenre() {
+        function changeGenre() {
             const newGenre = document.getElementById('genreSelect').value;
-            const genreData = await window.storage.get('current_genre');
-            const currentGenre = genreData ? JSON.parse(genreData.value) : { week: 1 };
+            const genreData = localStorage.getItem('current_genre');
+            const currentGenre = genreData ? JSON.parse(genreData) : { week: 1 };
             currentGenre.genre = newGenre;
-            await window.storage.set('current_genre', JSON.stringify(currentGenre));
+            localStorage.setItem('current_genre', JSON.stringify(currentGenre));
             document.getElementById('currentGenre').textContent = `Diese Woche: ${newGenre}`;
         }
         
         // Nächste Woche
-        async function nextWeek() {
+        function nextWeek() {
             if (!confirm('Neue Woche starten? Dies löscht alle aktuellen Spiele und Votes.')) return;
             
             // Lösche alle Spiele
-            const keys = await window.storage.list('game_');
-            if (keys && keys.keys.length > 0) {
-                for (const key of keys.keys) {
-                    await window.storage.delete(key);
+            const keysToDelete = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith('game_')) {
+                    keysToDelete.push(key);
                 }
             }
+            keysToDelete.forEach(key => localStorage.removeItem(key));
             
             // Rotiere zum nächsten Genre
-            const genreData = await window.storage.get('current_genre');
-            const currentGenre = genreData ? JSON.parse(genreData.value) : { genre: genres[0], week: 1 };
+            const genreData = localStorage.getItem('current_genre');
+            const currentGenre = genreData ? JSON.parse(genreData) : { genre: genres[0], week: 1 };
             const currentIndex = genres.indexOf(currentGenre.genre);
             const nextIndex = (currentIndex + 1) % genres.length;
             
@@ -526,7 +522,7 @@
                 week: currentGenre.week + 1
             };
             
-            await window.storage.set('current_genre', JSON.stringify(newGenre));
+            localStorage.setItem('current_genre', JSON.stringify(newGenre));
             
             document.getElementById('currentGenre').textContent = `Diese Woche: ${newGenre.genre}`;
             document.getElementById('genreSelect').value = newGenre.genre;
@@ -534,16 +530,16 @@
         }
         
         // Reset nur die Votes
-        async function resetVoting() {
+        function resetVoting() {
             if (!confirm('Alle Votes zurücksetzen? Die Spiele bleiben erhalten.')) return;
             
-            const keys = await window.storage.list('game_');
-            if (keys && keys.keys.length > 0) {
-                for (const key of keys.keys) {
-                    const result = await window.storage.get(key);
-                    const game = JSON.parse(result.value);
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith('game_')) {
+                    const gameData = localStorage.getItem(key);
+                    const game = JSON.parse(gameData);
                     game.votes = 0;
-                    await window.storage.set(key, JSON.stringify(game));
+                    localStorage.setItem(key, JSON.stringify(game));
                 }
             }
             
